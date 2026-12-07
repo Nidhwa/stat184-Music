@@ -1,0 +1,373 @@
+---
+title: "Did Billboard #1 Hits Sound Less Acoustic in the 1980s Than in the 1970s?"
+author: "Nidhwa Nivas"
+date: today
+format:
+  html:
+    toc: true
+    embed-resources: true
+  docx:
+    toc: true
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+<!-- Draft text below was written with AI help (see ai-log.md). Read every
+section, rewrite it in your own words, and be ready to explain all of it. -->
+
+```{r}
+#| label: setup
+
+library(tidyverse)
+library(lubridate)
+library(knitr)
+```
+
+# Introduction
+
+Synthesizers, drum machines and MIDI spread through recording studios in the
+late 1970s and early 1980s. This report asks one narrow question:
+
+**Did Billboard Hot 100 #1 songs from the 1980s have lower Spotify acousticness
+than #1 songs from the 1970s?**
+
+Acousticness is Spotify's estimated probability (0 to 100) that a track is
+acoustic. It is a proxy for sound and not a count of instruments, so this report
+calls songs "acoustic-sounding" and does not claim to measure digital production
+directly.
+
+# Data
+
+**Main dataset.** The Billboard Hot 100 Number Ones Database was compiled by
+Chris Dalla Riva and shared through TidyTuesday (2025-08-26). It lists every song
+that reached #1 on the Hot 100 from August 1958 to January 2025, with Spotify
+audio features and hand-coded instrument flags. One row is one song. The
+original file is saved unchanged in `data/raw/billboard.csv`.
+
+**Second dataset.** `data/raw/milestones.csv` is a small table I typed that lists
+well-known music technology milestones, one row per milestone, with a source link
+for each. It is used to mark technology changes on the yearly trend.
+
+```{r}
+#| label: load-data
+
+billboard <- read_csv("data/raw/billboard.csv")
+milestones <- read_csv("data/raw/milestones.csv")
+```
+
+The Billboard file has `r nrow(billboard)` songs and `r ncol(billboard)` columns.
+The variables used here are `song`, `artist`, `date`, `acousticness`,
+`guitar_based` and `piano_keyboard_based`. The milestones table has
+`r nrow(milestones)` rows. @tbl-variables lists every variable used.
+
+```{r}
+#| label: tbl-variables
+#| tbl-cap: "Variables used in this report"
+
+variable_table <- tribble(
+  ~variable, ~dataset, ~type, ~meaning,
+  "song", "billboard.csv", "text", "Song name",
+  "artist", "billboard.csv", "text", "Artist name",
+  "date", "billboard.csv", "date", "First week the song reached number one",
+  "acousticness", "billboard.csv", "number (0-100)",
+  "Spotify's estimated probability that the song is acoustic",
+  "guitar_based", "billboard.csv", "0 or 1",
+  "Song is largely built around a guitar",
+  "piano_keyboard_based", "billboard.csv", "0 or 1",
+  "Song is largely built around a piano or keyboard",
+  "year", "made in R", "number", "Year taken from date",
+  "decade", "made in R", "text", "1970s or 1980s, made from year",
+  "year", "milestones.csv", "number", "Year of a technology milestone",
+  "milestone", "milestones.csv", "text", "Description of the milestone",
+  "short_name", "milestones.csv", "text", "Short label used on the line plot",
+  "source", "milestones.csv", "text", "Web link for the milestone"
+)
+
+kable(variable_table)
+```
+
+**What the data cannot tell us.** The data include only songs that reached #1, so
+they say nothing about songs that charted lower or never charted. Acousticness
+comes from Spotify's estimate for the version of the song on Spotify today. The
+data have no column for synthesizers or drum machines. The songs are also
+chosen by Billboard's chart rules, so the artists and styles represented are
+those that reached #1 in the United States, and many kinds of music are left out.
+
+# Wrangling
+
+The wrangling has four steps, explained here in plain words.
+
+1. **Make new columns** (`mutate()`): pull the year out of each song's `date`, then
+   turn the year into a decade label, so 1976 becomes "1970s".
+2. **Keep only the rows I need** (`filter()`): keep songs from the 1970s and
+   1980s, and drop songs with no acousticness value because they cannot be
+   averaged.
+3. **Summarize** (`group_by()` and `summarise()`): find the number of songs, the
+   mean and the standard deviation of acousticness for each decade and for each
+   year.
+4. **Join** (`left_join()`): attach the technology milestones to the yearly
+   averages, matching on `year`, so each milestone row also shows that year's
+   average acousticness.
+
+Two small functions keep repeated rules in one place. `make_decade()` turns a year
+into a decade label, and `summarise_acousticness()` is used twice, once by decade
+and once by year.
+
+```{r}
+#| label: define-functions
+
+make_decade <- function(year) {
+  paste0(floor(year / 10) * 10, "s")
+}
+
+summarise_acousticness <- function(data, ...) {
+  data |>
+    group_by(...) |>
+    summarise(
+      n_songs = n(),
+      mean_acousticness = mean(acousticness),
+      sd_acousticness = sd(acousticness),
+      .groups = "drop"
+    )
+}
+```
+
+First keep only the 1970s and 1980s, then check for missing acousticness values,
+then drop those rows.
+
+```{r}
+#| label: wrangle-data
+
+hits_decades_all <- billboard |>
+  mutate(
+    year = year(date),
+    decade = make_decade(year)
+  ) |>
+  filter(decade %in% c("1970s", "1980s"))
+
+n_missing <- sum(is.na(hits_decades_all$acousticness))
+
+hits_70s_80s <- hits_decades_all |>
+  filter(!is.na(acousticness)) |>
+  mutate(decade = factor(decade, levels = c("1970s", "1980s")))
+```
+
+Of the `r nrow(hits_decades_all)` #1 songs in the two decades, `r n_missing` had no
+acousticness value and were removed, leaving `r nrow(hits_70s_80s)` songs.
+
+Now compute the summaries and join the milestones to the yearly averages.
+
+```{r}
+#| label: summarise-and-join
+
+acoustic_summary <- summarise_acousticness(hits_70s_80s, decade)
+yearly_acousticness <- summarise_acousticness(hits_70s_80s, year)
+
+milestones_with_acoustic <- milestones |>
+  left_join(yearly_acousticness, by = "year") |>
+  group_by(year) |>
+  mutate(label_order = row_number()) |>
+  ungroup()
+```
+
+**Checking the join.** A left join keeps every row of the first table, so the
+joined table should have the same number of rows as the milestones table, and
+every milestone year should find a matching year of songs.
+
+```{r}
+#| label: join-check
+
+rows_milestones <- nrow(milestones)
+rows_yearly <- nrow(yearly_acousticness)
+rows_joined <- nrow(milestones_with_acoustic)
+milestones_without_match <- sum(is.na(milestones_with_acoustic$mean_acousticness))
+```
+
+Before the join, the milestones table has `r rows_milestones` rows and the yearly
+averages have `r rows_yearly` rows. After the join there are `r rows_joined` rows,
+and `r milestones_without_match` milestone years had no matching year of songs.
+
+# Exploring
+
+```{r}
+#| label: tbl-decade-summary
+#| tbl-cap: "Acousticness of Billboard #1 songs by decade"
+
+kable(acoustic_summary, digits = 1)
+```
+
+```{r}
+#| label: extract-summary-values
+
+mean_70s <- acoustic_summary |>
+  filter(decade == "1970s") |>
+  pull(mean_acousticness)
+
+mean_80s <- acoustic_summary |>
+  filter(decade == "1980s") |>
+  pull(mean_acousticness)
+
+n_70s <- acoustic_summary |>
+  filter(decade == "1970s") |>
+  pull(n_songs)
+
+n_80s <- acoustic_summary |>
+  filter(decade == "1980s") |>
+  pull(n_songs)
+```
+
+@tbl-decade-summary shows that the mean acousticness of 1970s #1 songs was
+`r round(mean_70s, 1)` (n = `r n_70s`) and of 1980s #1 songs was
+`r round(mean_80s, 1)` (n = `r n_80s`).
+
+The joined table below shows the average acousticness in the year each technology
+milestone appeared.
+
+```{r}
+#| label: tbl-milestones
+#| tbl-cap: "Technology milestones and the average acousticness of #1 songs that year"
+
+milestones_with_acoustic |>
+  select(year, milestone, mean_acousticness) |>
+  kable(digits = 1)
+```
+
+# Analysis
+
+The null hypothesis is that mean acousticness is the same in the 1970s and the
+1980s. The alternative is that it is higher in the 1970s. The test is a one-sided
+two-sample (Welch) t-test. Each group has more than 30 songs, so the test is
+reasonable even if the scores are not perfectly bell-shaped.
+
+```{r}
+#| label: acoustic-test
+
+acoustic_test <- t.test(
+  acousticness ~ decade,
+  data = hits_70s_80s,
+  alternative = "greater"
+)
+
+acoustic_test
+```
+
+A one-sided test only gives a lower bound, so a two-sided 95% interval for the
+difference in means is also computed.
+
+```{r}
+#| label: acoustic-interval
+
+acoustic_two_sided <- t.test(
+  acousticness ~ decade,
+  data = hits_70s_80s
+)
+
+mean_diff <- mean_70s - mean_80s
+ci_lower <- acoustic_two_sided$conf.int[1]
+ci_upper <- acoustic_two_sided$conf.int[2]
+
+decision_text <- if (acoustic_test$p.value < 0.05) {
+  "reject the null hypothesis"
+} else {
+  "fail to reject the null hypothesis"
+}
+```
+
+The one-sided test gives t = `r round(acoustic_test$statistic, 2)` and a p-value of
+`r signif(acoustic_test$p.value, 3)`. At the 0.05 level we `r decision_text`.
+The 1970s mean minus the 1980s mean is `r round(mean_diff, 1)` points, with a 95%
+confidence interval from `r round(ci_lower, 1)` to `r round(ci_upper, 1)`.
+
+# Graphics
+
+```{r}
+#| label: fig-boxplot
+#| fig-cap: "Distribution of acousticness for Billboard #1 songs, 1970s versus 1980s"
+#| fig-alt: "Side-by-side boxplots of Spotify acousticness scores from 0 to 100 for number one songs, one box for the 1970s and one for the 1980s."
+
+ggplot(hits_70s_80s, aes(x = decade, y = acousticness)) +
+  geom_boxplot() +
+  labs(x = "Decade", y = "Acousticness (0-100)")
+```
+
+```{r}
+#| label: fig-yearly-line
+#| fig-cap: "Average acousticness of Billboard #1 songs by year, with technology milestones marked"
+#| fig-alt: "Line plot of the yearly average Spotify acousticness of number one songs from 1970 to 1989, with labeled points marking the years of music technology milestones such as the Minimoog, Linn LM-1, MIDI and Yamaha DX7."
+
+ggplot(yearly_acousticness, aes(x = year, y = mean_acousticness)) +
+  geom_line() +
+  geom_point() +
+  geom_point(data = milestones_with_acoustic, color = "red", size = 3) +
+  geom_text(
+    data = milestones_with_acoustic,
+    aes(y = mean_acousticness + 6 * label_order, label = short_name),
+    size = 3
+  ) +
+  scale_y_continuous(expand = expansion(mult = c(0.05, 0.25))) +
+  labs(x = "Year", y = "Mean acousticness (0-100)")
+```
+
+```{r}
+#| label: fig-instrument-share
+#| fig-cap: "Share of Billboard #1 songs built around guitar or keyboard, by decade"
+#| fig-alt: "Bar chart comparing the share of number one songs flagged as guitar-based and as piano or keyboard-based in the 1970s and in the 1980s."
+
+instrument_share <- hits_70s_80s |>
+  group_by(decade) |>
+  summarise(
+    guitar_based = mean(guitar_based, na.rm = TRUE),
+    piano_keyboard_based = mean(piano_keyboard_based, na.rm = TRUE)
+  ) |>
+  pivot_longer(
+    cols = c(guitar_based, piano_keyboard_based),
+    names_to = "instrument",
+    values_to = "share_of_songs"
+  )
+
+ggplot(instrument_share, aes(x = decade, y = share_of_songs, fill = instrument)) +
+  geom_col(position = "dodge") +
+  labs(x = "Decade", y = "Share of songs", fill = "Song is based on")
+```
+
+# Conclusion
+
+```{r}
+#| label: conclusion-values
+
+answer_word <- if (acoustic_test$p.value < 0.05) "Yes" else "No"
+direction_word <- if (mean_70s > mean_80s) "higher" else "lower"
+```
+
+**`r answer_word`.** The mean acousticness of 1970s #1 songs
+(`r round(mean_70s, 1)`) was `r direction_word` than that of 1980s #1 songs
+(`r round(mean_80s, 1)`), a gap of `r round(abs(mean_diff), 1)` points
+(one-sided p = `r signif(acoustic_test$p.value, 3)`). See @tbl-decade-summary and
+@fig-boxplot. @fig-yearly-line shows the yearly pattern next to the technology
+milestones, and @fig-instrument-share shows how the share of guitar-based and
+keyboard-based songs compares across the two decades.
+
+Limits of this analysis:
+
+- Acousticness is a Spotify estimate and not a count of instruments.
+- The data have no synthesizer or drum machine column, so digital production is
+  not measured directly.
+- A difference between decades does not show that technology caused it.
+- Only #1 hits are included, so the results do not describe all popular music.
+- The milestone years mark when a technology appeared, not when it became common.
+
+# AI Use
+
+<!-- TODO before Dec 11: add a sentence here linking to ai-log.md. -->
+
+
+
+# References
+
+- Dalla Riva, C. Billboard Hot 100 Number Ones Database. Shared through
+  TidyTuesday, 2025-08-26.
+  <https://rfordatascience.github.io/tidytuesday/data/2025/2025-08-26/readme.html>
+- Spotify audio features, as included in the database above.
+- Technology milestone sources are listed in `data/raw/milestones.csv`.
