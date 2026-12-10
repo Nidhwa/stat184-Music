@@ -360,7 +360,7 @@ Limits of this analysis:
 
 # AI Use
 
-<!-- TODO before Dec 11: add a sentence here linking to ai-log.md. -->
+I used Claude to help plan the project and write starter code. All conversations are linked in ai-log.md https://claude.ai/share/99c584c6-4eeb-4be1-95ca-e064c78c2914. 
 
 
 

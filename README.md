@@ -47,8 +47,7 @@ Did Billboard Hot 100 #1 songs from the 1980s have lower Spotify acousticness th
 
 **AI conversations (Nidhwa Nivas):**
 
-- Claude, project planning and starter code: ADD SHARE LINK HERE
-- Add one line for every other AI conversation, with its link.
+- Claude, project planning and starter code: https://claude.ai/share/99c584c6-4eeb-4be1-95ca-e064c78c2914
 
 Full details of what I used, changed or rejected are in `ai-log.md`.
 

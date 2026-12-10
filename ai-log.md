@@ -2,7 +2,7 @@
 
 ## Conversation 1
 
-- Link: (add link or paste conversation below)
+- Link: https://claude.ai/share/99c584c6-4eeb-4be1-95ca-e064c78c2914
 - Tool: Claude
 - Date: December 3, 2026
 - Group member(s) who used it: Nidhwa Nivas
