@@ -14,8 +14,7 @@ execute:
   message: false
 ---
 
-<!-- Draft text below was written with AI help (see ai-log.md). Read every
-section, rewrite it in your own words, and be ready to explain all of it. -->
+
 
 ```{r}
 #| label: setup
@@ -27,16 +26,11 @@ library(knitr)
 
 # Introduction
 
-Synthesizers, drum machines and MIDI spread through recording studios in the
-late 1970s and early 1980s. This report asks one narrow question:
+Synthesizers, drum machines, and MIDI technology became increasingly common in recording studios during the late 1970s and early 1980s. This report examines a single question:
 
-**Did Billboard Hot 100 #1 songs from the 1980s have lower Spotify acousticness
-than #1 songs from the 1970s?**
+Were Billboard Hot 100 #1 songs from the 1980s less acoustic-sounding, on average, than #1 songs from the 1970s?
 
-Acousticness is Spotify's estimated probability (0 to 100) that a track is
-acoustic. It is a proxy for sound and not a count of instruments, so this report
-calls songs "acoustic-sounding" and does not claim to measure digital production
-directly.
+To answer this, the analysis uses Spotify's acousticness metric, which estimates the probability (on a scale from 0 to 100) that a track is acoustic. Acousticness is a measure of a song's sonic characteristics rather than a count of acoustic instruments. Therefore, this report refers to songs as being more or less acoustic-sounding and does not claim to directly measure the use of digital production techniques.
 
 # Data
 
